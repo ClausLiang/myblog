@@ -90,3 +90,19 @@ TLS 1.0 和 1.1：也已在 2020 年左右被主流浏览器和支付行业标�
 | 网络层 | 网络层| 网络层（3）| IP 地址路由、Ping（ICMP）|
 | 网络接入层 | 数据链路层| 数据链路层（2）| MAC 地址、以太网、Wi-Fi|
 | - | 物理层| 物理层（1）| 网线、光纤、电压、网口|
+
+# 域名验证
+## 域名验证方式 dcvMethod
+### DNS
+在域名的 DNS 区域中添加一条指定的记录（最常见的是 TXT 记录，也有 CNAME 记录）。CA 通过查询这条 DNS 记录来确认你的控制权。
+我们公司的自动化系统有两种方式：`api` `永久记录值`
+### FILE
+### 邮箱
+## 域名验证范围 dcvScope
+### base domain
+它是一个域名注册的直接主体部分，是构成其下所有子域名的根基。
+选择BASE验证，意味着CA验证的是你对基础域名（如example.com）的控制权。一旦你成功证明了拥有example.com，CA通常会认为你自然拥有管理其下所有子域名（如www.example.com、shop.example.com 等）的权限。
+### fqdn
+Fully-Qualified Domain Name，即“完全限定域名”。
+一个FQDN就是一个完整的地址。例如，www.example.com、shop.example.com 或 api.us.example.com 都是FQDN。
+验证是精确到点的。证明了你拥有shop.example.com，并不自动意味着你拥有payments.shop.example.com或blog.example.com的控制权。
