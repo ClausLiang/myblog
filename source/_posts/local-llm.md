@@ -1,6 +1,7 @@
 ---
 title: 本地部署大模型方案调研
 date: 2026-12-09 15:12:24
+updated: 2026-12-10
 tags: agent
 categories: agent
 ---
