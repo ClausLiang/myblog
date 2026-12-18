@@ -1,7 +1,7 @@
 ---
 title: 本地部署大模型方案调研
 date: 2026-12-09 15:12:24
-updated: 2026-12-10
+updated: 2026-12-18
 tags: agent
 categories: agent
 ---
@@ -176,7 +176,7 @@ Mac Studio接入局域网并通过Windows电脑远程访问，是标准的服务
 从Windows连接：
   `ssh Mac用户名@Mac的IP地址`
 
-# 具体操作步骤
+# 下载Ollama和大模型
 ## 下载Ollama
 Ollama官网https://ollama.com/ 
 官网展示的下载方式`curl -fsSL https://ollama.com/install.sh | sh`
@@ -190,7 +190,7 @@ brew services stop ollama     # 停止整个服务
 
 ollama --version # 查看 Ollama 版本
 ```
-## 下载并运行模型
+## 下载并运行大模型qwen4:35b-a3b-nvfp4
 ```bash
 ollama run qwen4:35b-a3b-nvfp4 # 下载并运行
 
@@ -207,9 +207,161 @@ ollama show qwen4:35b-a3b-nvfp4 # 查看模型信息
 
 ollama rm qwen4:35b-a3b-nvfp4 # 删除本地模型文件，释放磁盘空间
 ```
-# 下一步计划
+# 下一步计划（截止12月9号）
 ollama运行本地大模型后，可以先在终端访问大模型，提问题和对话。
 ## 客户端访问
 下一步为了方便使用，并应用于具体业务场景，需要搭建终端，比如web终端或客户端。
 ## 网络限制
 先做局域网访问。之后外网VPN访问？还是登录访问？
+
+---
+---
+
+# Ollama和大模型的关系（12月18号）
+Ollama和qwen4大模型安装好以后，已经能通过`ollama run qwen4:35b-a3b-nvfp4`启动模型，在终端向大模型提问和对话。
+## 四种方式调用Ollama
+| 调用方式 | 是否需要额外安装 | 使用场景 |
+|-|-|-|
+| 终端命令 | 不需要 | 测试、调试模型|
+| Ollama官方桌面客户端（brew安装没有）| 官网安装版自带| mac本机日常对话|
+| web网页聊天| 需要部署web UI| 团队共享，类似ChatGPT|
+| Http Api 接口| 不需要 | 程序开发、业务系统集成|
+### 通过浏览器使用（推荐）
+考虑到 Mac Studio 是用来给团队提供 AI 服务的，建议部署一个网页版聊天平台。
+![img](/images/local-llm-2026-12-18-1.png)
+
+**`open webUI`**
+- 中文界面
+- 多用户登录
+- 独立聊天记录
+- 流式输出
+- Markdown 和代码高亮
+- 图片上传与识别
+- 文件上传与知识库
+- 模型参数调整
+- 工具调用
+
+**`AnythingLLM`**
+如果更侧重企业知识库和agent工作流
+
+
+### 通过Api调用模型
+在浏览器输入地址`http://localhost:11434`会返回`Ollama is running`
+在浏览器输入地址`http://localhost:11434/api/tags`会返回已安装的模型信息
+**方式一： 调用模式进行对话**
+在 Mac Studio 的终端中执行：
+```bash
+curl http://localhost:11434/api/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "qwen4:35b-a3b-nvfp4",
+    "messages": [
+      {
+        "role": "user",
+        "content": "你好，请介绍一下你自己"
+      }
+    ],
+    "stream": false
+  }'
+```
+模型会以 JSON 格式返回回答
+**方式二： 通过JavaScript调用**
+```javascript
+const response = await fetch('http://localhost:11434/api/chat', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json'
+  },
+  body: JSON.stringify({
+    model: 'qwen4:35b-a3b-nvfp4',
+    messages: [
+      {
+        role: 'user',
+        content: '请介绍一下SSL证书的工作原理'
+      }
+    ],
+    stream: false
+  })
+})
+
+const data = await response.json()
+
+console.log(data.message.content)
+```
+### 不需要每次都执行Ollama run并保持对话框打开。
+只要 Ollama 后台服务正在运行，其他应用就可以通过 API 调用模型。
+甚至一次都不需要执行ollama run，Ollama 支持按需加载模型，当收到第一次 API 请求时，会自动将指定模型从硬盘加载到内存中。
+**模型的生命周期:**
+| 操作 | Ollama 服务 | 模型内存状态 |
+|---|---|---|
+| 启动 Ollama | 运行中 | 未加载 |
+| 第一次 API 请求 | 运行中 | 自动加载 |
+| 持续对话 | 运行中 | 保持加载 |
+| 默认空闲约 5 分钟 | 运行中 | 自动卸载 |
+| 再次收到请求 | 运行中 | 重新加载 |
+
+自动卸载只释放内存，不会删除硬盘中的模型。
+
+对于你这台专门提供 AI 服务的 Mac Studio，后续还可以`配置模型常驻内存`，避免团队成员每次间隔较长时间提问时，都要等待约 36GB 的模型重新加载。
+
+## Ollama和模型的关系
+可以把它们类比为数据库系统
+| 大模型体系 | 数据库体系 | 作用 |
+| - | - | - |
+| Qwen4 模型文件| 数据库数据文件 | 存储模型参数和权重 |
+| Ollama | MySQL 服务 | 加载、管理模型，提供服务 |
+| Open WebUI | Navicat | 提供图形化操作界面 |
+| Ollama HTTP API | 数据库连接协议 | 供其他程序调用 |
+| `ollama run`| MySQL 命令行客户端| 通过终端交互 |
+
+**模型下载到硬盘后，本质上是一组文件，本身不会监听端口，也不能主动接收 HTTP 请求。**
+![img](/images/local-llm-2026-12-18-2.png)
+
+当你输入一个问题时，整个过程大致如下。
+1. 客户端将问题发送给 Ollama。
+2. Ollama 检查指定模型是否已加载到内存。
+3. 如果没有加载，就从硬盘加载模型。
+4. 推理引擎利用模型权重和 GPU 进行计算。
+5. Ollama 将生成的回答返回给客户端。
+
+Ollama 在这里承担了模型管理、推理调度和 API 服务等职责。
+
+## 可以绕过Ollama，直接调用模型吗？
+可以，但仍然需要推理引擎来执行模型计算。
+目前常见的方案有以下几种。
+|推理框架或平台| 是否依赖 Ollama | 特点 |
+|-|-|-|
+|Ollama | 自身 | 部署简单，提供统一 API|
+|MLX / MLX-LM | 否 | 针对 Apple Silicon 优化 |
+|llama.cpp| 否| 支持 GGUF 格式模型 |
+|LM Studio| 否 | 图形化管理，支持多种推理引擎 |
+|PyTorch + Transformers | 否 | 灵活度高，适合自主开发|
+
+前提是对应框架支持该模型架构和量化格式。
+
+例如，使用 MLX-LM 时，可以在 Python 程序中直接加载兼容的模型权重进行推理，整个过程中无需启动 Ollama 服务，也无需经过 HTTP API。
+
+## 为什么还需要Ollama
+假设未来你想在公司内部开发一个自己的 AI 平台。
+使用 Ollama，你只需要关注：
+- 用户管理
+- 聊天记录
+- 知识库
+- Agent 功能
+- 调用 HTTP API
+
+如果自己直接加载模型进行推理，还需要处理：
+- 模型加载与卸载
+- GPU 和内存管理
+- 上下文缓存
+- 并发请求调度
+- 流式输出
+- 推理服务的生命周期管理
+
+这些工作 Ollama 已经帮你承担了大部分。
+
+## Ollama和模型还可以是一对多的关系
+![img](/images/local-llm-2026-12-18-3.png)
+一个 Ollama 服务可以管理多个模型，调用方通过请求中的 model 参数指定使用哪个模型。多个模型不必同时加载到内存中。
+
+对于你的 Mac Studio，我建议**将 Ollama 定位为公司内部统一的大模型推理服务**。
