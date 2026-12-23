@@ -829,3 +829,96 @@ sudo launchctl print system/local.openwebui
 ```bash
 sudo launchctl kickstart -k system/local.openwebui
 ```
+# open webui聊天中不能上传文件的问题（12月23号）
+`No embedding model is loaded. Set EMBEDDING_MODEL to a valid SentenceTransformer model name, or configure an external EMBEDDING_ENGINE (ollama, openai, azure_openai).`
+这个报错和我们之前部署 Open WebUI 时遇到的 Hugging Face 模型下载失败问题有关。
+还记得之前 Open WebUI 启动时，一直尝试下载 all-MiniLM-L6-v2 模型，后来我们讨论了开启离线模式吗？
+如果当时没有成功下载这个模型，就会出现你现在遇到的问题。
+## 为什么聊天正常，上传文件却报错？
+Open WebUI 处理文件时，默认需要一个 Embedding 模型（向量模型），用于理解和检索文档内容。
+目前你的系统架构是这样的：
+```bash
+                  Open WebUI
+                      │
+          ┌───────────┴───────────┐
+          ▼                       ▼
+       普通聊天                 上传文件
+          │                       │
+          ▼                       ▼
+        Ollama                解析文档内容
+          │                       │
+          ▼                       ▼
+        Qwen4              Embedding 向量模型
+          │                       │
+          ▼                       ▼
+       正常运行 ✅              尚未加载 ❌
+```
+两个模型承担不同的工作。
+| 功能 | Qwen4 | Embedding 模型 |
+|---|---|---|
+| 日常对话 | ✅ | — |
+| 编写代码 | ✅ | — |
+| 逻辑推理 | ✅ | — |
+| 文档向量化 | — | ✅ |
+| 文档语义检索 | — | ✅ |
+| 企业知识库问答 | 生成回答 | 检索相关资料 |
+## 推荐的解决方案
+建议直接使用你已经安装好的 Ollama 来管理向量模型。
+这样就可以避免依赖 Hugging Face 下载默认向量模型，也方便以后统一维护。
+对于你的 Mac Studio（M5 Max、64GB 内存），我推荐以下几个模型。
+| 模型 | 下载大小（约） | 中文支持 | 推荐用途 |
+|---|---:|---|---|
+| `bge-m3` | 1.2GB | 优秀 | 中文文档、企业知识库 |
+| `qwen3-embedding:0.6b` | 639MB | 优秀 | 轻量级文档检索 |
+| `qwen3-embedding:4b` | 2.5GB | 优秀 | 对检索质量要求较高的场景 |
+| `nomic-embed-text` | 274MB | 一般 | 英文文档、轻量级应用 |
+
+结合你们团队的使用场景，我建议先安装 bge-m3。 它支持100多种语言，中文表现很好，资源占用也比较小。
+查看 Ollama 官方 bge-m3 模型介绍: https://ollama.com/library/bge-m3
+## 安装向量模型
+通过 SSH 登录 Mac Studio，使用之前管理 Ollama 的 admin 账号即可。
+**`下载模型`**
+```bash
+ollama pull bge-m3
+```
+**`查看已经安装的模型`**
+```bash
+ollama list
+```
+届时应该可以看到两个模型，类似：
+```bash
+NAME                   ID              SIZE      MODIFIED
+bge-m3:latest          790764642607    1.2 GB    4 minutes ago
+qwen4:35b-a3b-nvfp4    3586b16b4539    35 GB     12 days ago
+```
+**`测试向量模型`**
+```bash
+curl -sS http://127.0.0.1:11434/api/embed \
+  -d '{
+    "model": "bge-m3",
+    "input": "这是一个中文文档检索测试"
+  }'
+```
+如果返回大量类似下面的浮点数，就说明向量模型已经正常工作。
+```bash
+{
+  "model": "bge-m3",
+  "embeddings": [
+    [0.0123, -0.0345, 0.0567]
+  ]
+}
+```
+实际返回的数字会比示例多很多。
+**`在 Open WebUI 中配置向量模型`**
+访问你的 Open WebUI：`http://192.168.110.76:8080`，使用管理员账号登录，依次进入：
+**管理员面板 → 设置 → 文档（Documents）→ 嵌入（Embedding）**
+按照下面的参数填写：
+| 配置项 | 配置值 |
+|---|---|
+| 嵌入模型引擎（Embedding Model Engine） | `Ollama` |
+| 接口地址（API Base URL） | `http://127.0.0.1:11434` |
+| API 密钥（API Key） | 留空 |
+| 嵌入模型（Embedding Model） | `bge-m3:latest` |
+| 嵌入批次大小（Embedding Batch Size） | 暂时保持默认 |
+| 其他参数 | 暂时保持默认 |
+
