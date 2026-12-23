@@ -364,4 +364,468 @@ Ollama 在这里承担了模型管理、推理调度和 API 服务等职责。
 ![img](/images/local-llm-2026-12-18-3.png)
 一个 Ollama 服务可以管理多个模型，调用方通过请求中的 model 参数指定使用哪个模型。多个模型不必同时加载到内存中。
 
-对于你的 Mac Studio，我建议**将 Ollama 定位为公司内部统一的大模型推理服务**。
+对于你的 Mac Studio，我建议**`将 Ollama 定位为公司内部统一的大模型推理服务`**。
+
+# 安装Open WebUI（12月21号）
+open webUI官网地址https://github.com/open-webui/open-webui
+3种安装方式：`python` `docker` `桌面应用`
+## 安装open webUI的四种方式对比（docker又拆分为docker desktop和colima+docker）
+Docker Desktop/colima 在 macOS 上需要运行一个 Linux 虚拟机，会额外占用一定的内存和 CPU 资源。
+如果你特别追求资源利用率，Python 原生安装更有优势。对于你这台 64GB 的 Mac Studio，我(AI)更倾向于优先考虑维护便利性。
+
+| 对比项 | Python 原生 | Docker Desktop | Colima + Docker | 桌面应用 |
+|---|---|---|---|---|
+| Linux 虚拟机 | 不需要 | 需要 | 需要 | 不需要 |
+| 额外资源开销 | 低 | 相对较高 | 通常较低 | 取决于实现 |
+| 图形界面依赖 | 无 | 有 | 无 | 有 |
+| SSH 远程管理 | 支持 | 部分受限 | 支持 | 不方便 |
+| 环境隔离 | Python 虚拟环境 | 容器隔离 | 容器隔离 | 应用管理 |
+| 部署和迁移 | 一般 | 方便 | 方便 | 一般 |
+| 版本升级 | 方便 | 方便 | 方便 | 方便 |
+| 后台运行 | 需配置 | 支持 | 支持 | 依赖应用 |
+| 无人值守开机启动 | 需配置 | 通常需登录桌面 | 需配置 | 通常需登录桌面 |
+| 适合你的场景 | **（领导）推荐** | 推荐 | **（AI）最推荐** | 不优先推荐 |
+## docker安装（未采用）
+### docker安装理由有如下3点：
+1. 不影响已经部署好的 Ollama
+2. 日常维护简单
+以后通过 SSH 登录 Mac Studio，就可以使用以下命令管理服务。
+```bash
+docker compose up -d       # 启动
+docker compose stop        # 停止
+docker compose restart     # 重启
+docker compose ps          # 查看运行状态
+docker compose logs -f     # 查看日志
+```
+升级也很方便
+```bash
+docker compose pull
+docker compose up -d
+```
+3. 方便后续扩展，将来还可以通过 Docker 部署其他服务。
+
+**`docker compose是什么意思`**
+Docker Compose 是 Docker 提供的一种容器编排和管理工具。 它允许你通过一个配置文件来定义应用如何安装、启动和运行。
+可以简单理解为，Docker 负责运行应用，Docker Compose 负责管理应用的运行配置。
+`Docker 和 Docker Compose 的区别`
+假设你要安装 Open WebUI。
+**方式一：直接使用 Docker 命令**
+```bash
+docker run -d \
+  --name open-webui \
+  -p 3000:8080 \
+  -v open-webui:/app/backend/data \
+  -e OLLAMA_BASE_URL=http://host.docker.internal:11434 \
+  --restart always \
+  ghcr.io/open-webui/open-webui:main
+```
+所有的配置都写在命令里。以后如果要修改端口、环境变量等，需要重新创建容器。
+**方式二：使用 Docker Compose**
+创建一个名为 compose.yaml 的配置文件。
+```bash
+services:
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    ports:
+      - "3000:8080"
+    # 使用数据卷，挂载到容器内部的指定目录
+    volumes:
+      - open-webui:/app/backend/data
+    environment:
+      - OLLAMA_BASE_URL=http://host.docker.internal:11434
+    restart: always
+
+# 声明一个名为 open-webui 的数据卷
+volumes:
+  open-webui:
+```
+然后只需要执行一条命令。
+```bash
+docker compose up -d
+```
+就能实现上面相同的效果。
+以后修改配置文件，再执行这条命令，Docker Compose 就会根据新配置更新容器。
+
+**`配置文件中各字段的含义:`**
+| 字段 | 含义 |
+|---|---|
+| `services` | 定义需要运行的服务 |
+| `image` | 指定下载哪个应用镜像 |
+| `container_name` | 容器名称 |
+| `ports` | 端口映射，外部 3000 对应容器内部 8080 |
+| `volumes` | 持久化保存用户、聊天记录等数据 |
+| `environment` | 设置环境变量，例如 Ollama 服务地址 |
+| `restart: always` | Docker 引擎启动后自动恢复容器 |
+
+### Docker Compose 常用命令
+在 compose.yaml 所在目录执行。
+| 命令 | 作用 |
+|---|---|
+| `docker compose up -d` | 创建并在后台启动服务 |
+| `docker compose stop` | 停止服务 |
+| `docker compose start` | 启动已停止的服务 |
+| `docker compose restart` | 重启服务 |
+| `docker compose ps` | 查看服务状态 |
+| `docker compose logs -f` | 实时查看日志 |
+| `docker compose pull` | 拉取镜像更新 |
+| `docker compose down` | 停止并移除容器，默认保留命名数据卷 |
+
+### 安装colima docker docker-compose
+安装colima+docker+docker-compose是为了替代安装docker desktop，docker desktop方式没法通过ssh安装。
+| 功能 | docker desktop | colima+docker+docker-compose |
+|---|---|---|
+| Linux 虚拟机 | Docker Desktop 内置 | Colima |
+| Docker 引擎 | Docker Desktop 内置 | Colima 提供 |
+| Docker 命令行 | Docker Desktop 内置 | Docker CLI |
+| Docker Compose | Docker Desktop 内置 | Docker Compose |
+| 图形化管理界面 | 有 | 无 |
+
+**`1. 安装`**
+```bash
+brew install colima docker docker-compose
+```
+**`2. 配置 Docker Compose 插件`**
+```bash
+mkdir -p ~/.docker/cli-plugins
+ln -s "$(brew --prefix)/bin/docker-compose" ~/.docker/cli-plugins/docker-compose
+```
+**`3. 启动容器运行环境`**
+```bash
+colima start --cpu 4 --memory 6 --disk 60
+```
+首次执行会：
+- 下载约 332MB 的 Linux 虚拟机基础镜像。
+- 创建 Linux 虚拟机。
+- 启动 Docker 引擎。
+
+完成后就可以使用 Docker 了。
+这里建议初始分配： CPU：4 核，内存：6GB，虚拟磁盘容量：60GB
+
+**`4. 验证安装`**
+```bash
+docker version
+docker compose version
+docker ps
+```
+**`日常管理`**
+```bash
+colima start       # 启动
+colima stop        # 停止
+colima restart     # 重启
+colima status      # 查看状态
+```
+### 整个过程
+```bash
+安装 Colima、Docker、Docker Compose
+                ↓
+下载 Linux 虚拟机镜像（约 332MB）
+                ↓
+创建虚拟机并启动 Docker 引擎
+                ↓
+下载 Open WebUI 应用镜像（约 1.44GB）
+                ↓
+创建并启动 Open WebUI 容器
+                ↓
+浏览器访问 Open WebUI
+```
+### 架构图
+![img](/images/local-llm-2026-12-21-1.png)
+
+## python方式安装（最终采用）
+### 用 macOS 普通用户运行 Open WebUI
+这是一项**基于最小权限原则的安全建议**
+如果 Open WebUI 存在安全漏洞，或者安装的第三方插件包含恶意代码，攻击者可能获得运行该服务的用户权限，进而读取该用户有权访问的文件。
+管理员账号运行的程序并不会自动拥有 root 权限，但仍可能接触大量敏感数据。
+如果创建一个独立的普通用户，例如 openwebui，则可以将服务与管理员的个人数据分开。
+```bash
+/Users/
+├── admin/
+│   ├── .ssh/
+│   ├── .ollama/
+│   ├── projects/
+│   └── certificates/
+│
+└── openwebui/
+    ├── Python 虚拟环境
+    ├── Open WebUI
+    ├── 聊天记录
+    ├── 知识库
+    └── 配置文件
+```
+在文件权限配置正确的情况下，即使 Open WebUI 出现安全问题，也能限制受影响的范围。
+`不同用户运行 Ollama 和 Open WebUI 可以吗？`
+完全可以，而且不需要重新下载模型。
+两个程序通过 HTTP API 通信，无需使用同一个 macOS 账号。前提是 Ollama 服务持续运行。
+### admin安装uv（python管理工具）
+```bash
+brew install uv
+```
+### 切到普通用户
+```bash
+sudo -iu openwebui
+```
+下载完后可以执行`exit`退回到admin账号
+### 创建目录
+```bash
+mkdir -p ~/open-webui
+cd ~/open-webui
+```
+### 创建python3.12虚拟环境
+为什么要安装python3.12，因为是open-webui要求的。
+```bash
+/opt/homebrew/bin/uv venv --python 3.12
+```
+如果找不到合适的 Python 3.12，uv 默认会自动下载安装。
+激活虚拟环境：
+```bash
+source .venv/bin/activate
+```
+激活虚拟环境后终端会展示`(open-webui) openwebui@admindeacStudio open-webui`
+### 安装open-webui
+```bash
+/opt/homebrew/bin/uv pip install open-webui
+```
+### 启动open-webui
+```bash
+.venv/bin/open-webui serve --host 127.0.0.1 --port 8080
+```
+### 目录结构和架构图
+最终目录结构：
+```bash
+Mac Studio
+│
+├── /opt/homebrew/
+│   └── bin/
+│       └── uv
+│
+└── /Users/
+    ├── admin/
+    │   └── .ollama/
+    │       └── models/
+    │           └── Qwen4
+    │
+    └── openwebui/
+        ├── .local/share/uv/
+        │   └── python/
+        │       └── Python 3.12
+        │
+        └── open-webui/
+            └── .venv/
+                └── Open WebUI
+```
+架构图：
+![img](/images/local-llm-2026-12-22-1.png)
+
+# 配置open WebUI的后台启动和开机启动（12月23号）
+如果还在openwebui账号的python虚拟环境，先执行`deactivate`退出虚拟环境，再执行`exit`退回到admin账号。
+macOS 自带一个服务管理工具，叫作 `launchd`，功能类似 Linux 的 `systemd`
+## 配置步骤
+### 上传配置文件local.openwebui.plist
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>local.openwebui</string>
+    <key>UserName</key>
+    <string>openwebui</string>
+    <key>WorkingDirectory</key>
+    <string>/Users/openwebui/open-webui</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/openwebui/open-webui/.venv/bin/open-webui</string>
+        <string>serve</string>
+        <string>--host</string>
+        <string>127.0.0.1</string>
+        <string>--port</string>
+        <string>8080</string>
+    </array>
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>HOME</key>
+        <string>/Users/openwebui</string>
+        <key>PATH</key>
+        <string>/Users/openwebui/open-webui/.venv/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>DATA_DIR</key>
+        <string>/Users/openwebui/open-webui/data</string>
+        <key>OLLAMA_BASE_URL</key>
+        <string>http://127.0.0.1:11434</string>
+        <key>WEBUI_AUTH</key>
+        <string>true</string>
+        <key>FORWARDED_ALLOW_IPS</key>
+        <string>127.0.0.1</string>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+    </dict>
+    <key>Umask</key>
+    <integer>63</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>ThrottleInterval</key>
+    <integer>20</integer>
+    <key>StandardOutPath</key>
+    <string>/Users/openwebui/open-webui/stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/openwebui/open-webui/stderr.log</string>
+</dict>
+</plist>
+
+```
+配置内容如下：
+| 配置项 | 配置值 |
+|---|---|
+| 运行用户 | openwebui |
+| Python 环境 | `/Users/openwebui/open-webui/.venv` |
+| 数据目录 | `/Users/openwebui/open-webui/data` |
+| Ollama 地址 | `http://127.0.0.1:11434` |
+| Web 端口 | 8080 |
+| 开机自动启动 | 开启 |
+| 异常退出自动重启 | 开启 |
+| 用户登录认证 | 开启 |
+| 初始监听地址 | 127.0.0.1 |
+
+将以上文件上传到mac studio
+```bash
+scp "C:\Users\clausliang\xxx\local.openwebui.plist" admin@192.168.110.76:~/
+```
+### SSH 登录 Mac Studio
+这次登录时增加一个端口转发参数，方便在 Windows 上完成首次管理员注册。
+```bash
+ssh -L 18080:127.0.0.1:8080 admin@192.168.110.76
+```
+### 安装服务配置
+在 SSH 中使用 admin 账号执行
+```bash
+sudo install -o root -g wheel -m 644 ~/local.openwebui.plist /Library/LaunchDaemons/local.openwebui.plist
+```
+检查配置文件是否合法。
+```bash
+sudo plutil -lint /Library/LaunchDaemons/local.openwebui.plist
+```
+正常应该返回 OK
+### 启动服务
+```bash
+sudo launchctl bootstrap system /Library/LaunchDaemons/local.openwebui.plist
+```
+查看启动日志：
+```bash
+sudo tail -f /Users/openwebui/open-webui/stderr.log
+```
+
+## 遇到问题及解决方案
+在查看启动日志的时候，发现如下报错
+```bash
+Retrying in 1s [Retry 1/5].
+'[Errno 61] Connection refused' thrown while requesting HEAD https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/./modules.json
+...
+Retrying in 8s [Retry 4/5].
+'timed out' thrown while requesting HEAD https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2/resolve/main/./modules.json
+```
+由于 Hugging Face 在国内的网络访问经常受限，导致 Open WebUI 无法正常获取模型文件。
+### 为什么已经安装了 Qwen4，还需要下载模型？
+Open WebUI 默认还会使用一个小型的向量模型。
+| 对比项 | Qwen4 | all-MiniLM-L6-v2 |
+|---|---|---|
+| 模型类型 | 大语言模型 | 向量模型（Embedding） |
+| 主要用途 | 对话、推理、编程 | 文档检索、知识库、语义搜索 |
+| 模型大小 | 约 36GB | 常用权重约 90MB |
+| 运行管理 | Ollama | Open WebUI 默认自行加载 |
+| 普通聊天是否需要 | 需要 | 不需要 |
+| 当前状态 | 已安装 | 获取模型文件时网络异常 |
+
+它们之间的关系如下:
+```bash
+                团队成员
+                   │
+                   ▼
+              Open WebUI
+                   │
+          ┌────────┴─────────┐
+          ▼                  ▼
+       普通AI对话          知识库检索
+          │                  │
+          ▼                  ▼
+        Ollama         Embedding 向量模型
+          │                  │
+          ▼                  ▼
+        Qwen4          all-MiniLM-L6-v2
+```
+### AI建议：暂时启用离线模式
+考虑到你目前的目标是先让团队成员能够使用 Qwen4 进行对话，我建议先启用 Open WebUI 官方提供的离线模式，跳过 Hugging Face 的联网下载。
+后续需要部署企业知识库时，我们再单独配置更适合中文的向量模型。
+我核对了昨天给你的 local.openwebui.plist 配置文件，目前没有配置离线模式，可以直接通过以下命令添加。
+**`第一步：添加离线模式配置`**
+```bash
+sudo plutil -insert EnvironmentVariables.OFFLINE_MODE -string true /Library/LaunchDaemons/local.openwebui.plist
+```
+```bash
+sudo plutil -insert EnvironmentVariables.HF_HUB_OFFLINE -string 1 /Library/LaunchDaemons/local.openwebui.plist
+```
+这两条命令分别设置：
+| 环境变量 | 作用 |
+|---|---|
+| `OFFLINE_MODE=true` | 启用 Open WebUI 离线模式，关闭部分自动联网更新 |
+| `HF_HUB_OFFLINE=1` | 禁止 Hugging Face Hub 联网获取模型文件 |
+
+**`第二步：检查配置文件`**
+```bash
+sudo plutil -lint /Library/LaunchDaemons/local.openwebui.plist
+```
+正常应该返回：`/Library/LaunchDaemons/local.openwebui.plist: OK`
+
+**`第三步：重新加载后台服务`**
+停止服务：
+```bash
+sudo launchctl bootout system/local.openwebui
+```
+重新启动服务：
+```bash
+sudo launchctl bootstrap system /Library/LaunchDaemons/local.openwebui.plist
+```
+**`第四步：重新查看日志`**
+```bash
+sudo tail -n 30 -f /Users/openwebui/open-webui/stderr.log
+```
+-n 30 表示显示日志文件末尾的 30 行内容。
+
+## 后续步骤
+### 创建open webui管理员
+在Windows的浏览器里访问`http://127.0.0.1:18080`
+由于前面配置了 SSH 端口转发，你现在可以访问 Mac Studio 上的 Open WebUI。
+首次打开需要注册账号，第一个注册的账号会自动成为 Open WebUI 管理员。
+注册成功后进入管理员面板，检查以下配置。
+**设置 → 连接 → Ollama**
+| 参数 | 配置值 |
+|---|---|
+| 启用 Ollama API | 开启 |
+| Ollama 地址 | `http://127.0.0.1:11434` |
+| 模型 | `qwen4:35b-a3b-nvfp4` |
+
+然后尝试发送一条消息，确认模型能够正常回答。
+建议关闭自由注册，由管理员统一创建员工账号，或者启用注册审核。
+### 正式开放局域网访问
+确认管理员账号和模型均正常后，回到 SSH 终端。
+修改监听地址，因为初始设置的是127.0.0.1
+```bash
+sudo plutil -replace ProgramArguments.3 -string 192.168.110.76 /Library/LaunchDaemons/local.openwebui.plist
+```
+重新加载服务配置。
+```bash
+sudo launchctl bootout system/local.openwebui
+```
+```bash
+sudo launchctl bootstrap system /Library/LaunchDaemons/local.openwebui.plist
+```
+### 以后常用的管理命令
+查看服务状态
+```bash
+sudo launchctl print system/local.openwebui
+```
+重启服务
+```bash
+sudo launchctl kickstart -k system/local.openwebui
+```
