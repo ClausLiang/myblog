@@ -1,7 +1,7 @@
 ---
 title: 本地部署大模型方案调研
 date: 2026-12-09 15:12:24
-updated: 2026-12-18
+updated: 2026-12-23
 tags: agent
 categories: agent
 ---
@@ -364,7 +364,7 @@ Ollama 在这里承担了模型管理、推理调度和 API 服务等职责。
 ![img](/images/local-llm-2026-12-18-3.png)
 一个 Ollama 服务可以管理多个模型，调用方通过请求中的 model 参数指定使用哪个模型。多个模型不必同时加载到内存中。
 
-对于你的 Mac Studio，我建议**`将 Ollama 定位为公司内部统一的大模型推理服务`**。
+对于你的 Mac Studio，我建议 **`将 Ollama 定位为公司内部统一的大模型推理服务`**。
 
 # 安装Open WebUI（12月21号）
 open webUI官网地址https://github.com/open-webui/open-webui
