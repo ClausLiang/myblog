@@ -1,7 +1,7 @@
 ---
 title: 本地部署大模型方案调研
 date: 2026-12-09 15:12:24
-updated: 2026-12-23
+updated: 2026-12-28
 tags: agent
 categories: agent
 ---
@@ -926,7 +926,7 @@ curl -sS http://127.0.0.1:11434/api/embed \
 ## 上传Excel失败
 ### 报错信息
 一个12000+行，n列（14列）的Excel上传时报错`The embeding service returned an error (400)`
-详细报错信息
+后台详细报错信息
 ```bash
 aiohttp.client_exceptions.ClientResponseError: 400, message='Ollama embed error (400): Post "http://127.0.0.1:53885/tokenize": dial tcp 127.0.0.1:53885: connect: connection reset by peer', url='http://127.0.0.1:11434/api/embed'
 aiohttp.client_exceptions.ClientResponseError: 400, message='Ollama embed error (400): Post "http://127.0.0.1:57803/tokenize": EOF', url='http://127.0.0.1:11434/api/embed'
