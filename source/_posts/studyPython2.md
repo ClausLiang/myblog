@@ -1,7 +1,7 @@
 ---
 title: 学习python(二)
-date: 2026-08-26 15:26:59
-updated: 2026-8-26
+date: 2026-07-07 15:26:59
+updated: 2026-7-07
 tags: python
 categories: python
 ---
